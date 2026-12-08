@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LEWISTUDY</title>
+  <style>
+:root {
+  --bg: #050816;
+  --white: #ffffff;
+  --purple: #a020f0;
+  --gold: #ffc107;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  min-height: 100vh;
+  padding: 16px 14px 24px;
+  font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+  color: var(--white);
+  background:
+    radial-gradient(circle at 0% 0%, #3a1a8a 0, transparent 35%),
+    radial-gradient(circle at 100% 100%, #1a3a9a 0, transparent 35%),
+    var(--bg);
+}
+
+/* Header */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 1000px;
+  margin: 0 auto 18px;
+}
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  font-size: 1.2rem;
+  color: var(--white);
+  background: rgba(120, 80, 255, 0.15);
+  border: 1px solid rgba(140, 100, 255, 0.5);
+  border-radius: 14px;
+  cursor: pointer;
+}
+.icon-btn:last-child { border-radius: 50%; }
+.brand { text-align: center; }
+.brand h1 {
+  font-size: clamp(1.4rem, 7vw, 3rem);
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+.brand .cap { margin-right: 6px; }
+.brand .p { color: var(--purple); }
+.tagline {
+  font-style: italic;
+  font-size: clamp(0.75rem, 3vw, 1.1rem);
+}
+.tagline i { color: var(--purple); margin: 0 4px; }
+
+/* Tiles */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+@media (min-width: 700px) {
+  .grid { grid-template-columns: repeat(3, 1fr); gap: 18px; }
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 170px;
+  padding: 18px 12px 20px;
+  text-align: center;
+  text-decoration: none;
+  color: var(--white);
+  border: 2px solid var(--edge);
+  border-radius: 22px;
+  background: linear-gradient(145deg, var(--c1), var(--c2));
+  box-shadow: 0 0 18px var(--edge);
+  transition: transform 0.15s;
+}
+.tile:active { transform: scale(0.97); }
+.tile:focus-visible { outline: 3px solid var(--white); outline-offset: 3px; }
+
+.tile .ico { font-size: 2.6rem; margin-bottom: 8px; }
+.tile h2 { font-size: 1.05rem; font-weight: 700; }
+.tile p { font-size: 0.8rem; font-style: italic; opacity: 0.9; padding-right: 30px; }
+.tile .go {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  font-size: 0.9rem;
+  border-radius: 50%;
+  background: var(--edge);
+}
+
+.notes     { --c1: #0b5fd8; --c2: #08246b; --edge: #1e90ff; }
+.quizzes   { --c1: #0f9d1a; --c2: #064d0c; --edge: #22d63a; }
+.cat       { --c1: #d9730a; --c2: #6b3305; --edge: #ffa21f; }
+.cards     { --c1: #8a1fd8; --c2: #3d0a6b; --edge: #b44cff; }
+.progress  { --c1: #4a35d8; --c2: #1d1470; --edge: #7a68ff; }
+.reminders { --c1: #0f9d85; --c2: #064d42; --edge: #1de0c0; }
+
+/* Footer */
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 26px;
+  font-size: 1.1rem;
+  font-style: italic;
+  font-weight: 600;
+}
+.foot span { font-size: 2rem; }
+.foot em { color: var(--gold); font-weight: 700; }
+</style>
+</head>
+<body>
+  <header class="top">
+    <button class="icon-btn" aria-label="Open menu">☰</button>
+    <div class="brand">
+      <h1><span class="cap">🎓</span><span class="w">LEWIS</span><span class="p">TUDY</span></h1>
+      <p class="tagline">Learn <i>•</i> Practice <i>•</i> Excel</p>
+    </div>
+    <button class="icon-btn" aria-label="Profile">👤</button>
+  </header>
+
+  <main class="grid">
+    <a class="tile notes" href="#">
+      <span class="ico">📖</span>
+      <h2>Notes / Sources</h2>
+      <p>Study your materials</p>
+      <span class="go">➜</span>
+    </a>
+    <a class="tile quizzes" href="#">
+      <span class="ico">📝</span>
+      <h2>Quizzes</h2>
+      <p>Test your knowledge</p>
+      <span class="go">➜</span>
+    </a>
+    <a class="tile cat" href="#">
+      <span class="ico">⏱️</span>
+      <h2>CAT</h2>
+      <p>Take timed assessments</p>
+      <span class="go">➜</span>
+    </a>
+    <a class="tile cards" href="#">
+      <span class="ico">🃏</span>
+      <h2>Flash Cards</h2>
+      <p>Memorize key concepts</p>
+      <span class="go">➜</span>
+    </a>
+    <a class="tile progress" href="#">
+      <span class="ico">📈</span>
+      <h2>Progress</h2>
+      <p>Track your performance</p>
+      <span class="go">➜</span>
+    </a>
+    <a class="tile reminders" href="#">
+      <span class="ico">🔔</span>
+      <h2>Reminders</h2>
+      <p>Never miss a revision</p>
+      <span class="go">➜</span>
+    </a>
+  </main>
+
+  <footer class="foot">
+    <span>🏆</span>
+    <p>Study Smart, <em>Achieve More!</em></p>
+  </footer>
+</body>
+</html>
