@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notes | LEWISTUDY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      padding: 16px 14px 40px;
+      font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+      color: #fff;
+      background:
+        radial-gradient(circle at 0% 0%, #3a1a8a 0, transparent 35%),
+        radial-gradient(circle at 100% 100%, #1a3a9a 0, transparent 35%),
+        #050816;
+    }
+    .wrap { max-width: 700px; margin: 0 auto; }
+    .back {
+      display: inline-block; margin-bottom: 12px; padding: 8px 14px;
+      color: #fff; text-decoration: none; font-size: 0.9rem;
+      border: 1px solid rgba(140,100,255,.5); border-radius: 12px;
+      background: rgba(120,80,255,.15);
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 4px; }
+    .sub { opacity: .8; font-style: italic; margin-bottom: 16px; font-size: .9rem; }
+    .card {
+      padding: 16px; margin-bottom: 18px; border-radius: 20px;
+      border: 2px solid #1e90ff; box-shadow: 0 0 16px #1e90ff55;
+      background: linear-gradient(145deg, #0b5fd844, #08246b88);
+    }
+    input, textarea {
+      width: 100%; margin-bottom: 10px; padding: 12px;
+      font: inherit; color: #fff; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35);
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    button {
+      padding: 11px 18px; font: inherit; font-weight: 600; color: #fff;
+      border: none; border-radius: 12px; cursor: pointer; background: #1e7bff;
+    }
+    button.ghost { background: transparent; border: 1px solid rgba(255,255,255,.4); }
+    button.danger { background: #d83a3a; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .note {
+      padding: 14px; margin-bottom: 12px; border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06);
+    }
+    .note h3 { font-size: 1.05rem; }
+    .tag { display: inline-block; margin: 4px 0 8px; padding: 2px 10px; font-size: .75rem;
+           border-radius: 99px; background: #a020f0; }
+    .note p { white-space: pre-wrap; font-size: .95rem; opacity: .92; margin-bottom: 10px; }
+    .note button { padding: 7px 14px; font-size: .85rem; }
+    .empty { text-align: center; opacity: .7; padding: 20px; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">← Home</a>
+    <h1>📖 Notes / Sources</h1>
+    <p class="sub">Add your module notes here. Quizzes and flash cards will use them.</p>
+
+    <div class="card">
+      <input id="title" placeholder="Note title (e.g. Pipelining basics)">
+      <input id="module" placeholder="Module (e.g. Computer Organization)">
+      <textarea id="text" placeholder="Write or paste your note..."></textarea>
+      <div class="row">
+        <button id="save">Save note</button>
+        <button id="cancel" class="ghost" hidden>Cancel edit</button>
+      </div>
+    </div>
+
+    <input id="search" placeholder="🔍 Search notes...">
+    <div id="list"></div>
+  </div>
+
+  <script>
+    var KEY = "lewistudy_notes";
+    var notes = [];
+    var editingId = null;
+
+    var titleEl = document.getElementById("title");
+    var moduleEl = document.getElementById("module");
+    var textEl = document.getElementById("text");
+    var saveBtn = document.getElementById("save");
+    var cancelBtn = document.getElementById("cancel");
+    var searchEl = document.getElementById("search");
+    var listEl = document.getElementById("list");
+
+    function load() {
+      try { notes = JSON.parse(localStorage.getItem(KEY)) || []; }
+      catch (e) { notes = []; }
+    }
+    function persist() {
+      try { localStorage.setItem(KEY, JSON.stringify(notes)); }
+      catch (e) { alert("Could not save notes in this browser."); }
+    }
+
+    function resetForm() {
+      editingId = null;
+      titleEl.value = ""; moduleEl.value = ""; textEl.value = "";
+      saveBtn.textContent = "Save note";
+      cancelBtn.hidden = true;
+    }
+
+    function render() {
+      var q = searchEl.value.trim().toLowerCase();
+      listEl.innerHTML = "";
+      var shown = notes.filter(function (n) {
+        return (n.title + " " + n.module + " " + n.text).toLowerCase().indexOf(q) !== -1;
+      });
+      if (!shown.length) {
+        var empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = notes.length ? "No notes match your search." : "No notes yet. Add your first one above.";
+        listEl.appendChild(empty);
+        return;
+      }
+      shown.forEach(function (n) {
+        var box = document.createElement("div");
+        box.className = "note";
+
+        var h = document.createElement("h3");
+        h.textContent = n.title;
+        box.appendChild(h);
+
+        if (n.module) {
+          var tag = document.createElement("span");
+          tag.className = "tag";
+          tag.textContent = n.module;
+          box.appendChild(tag);
+        }
+
+        var p = document.createElement("p");
+        p.textContent = n.text;
+        box.appendChild(p);
+
+        var row = document.createElement("div");
+        row.className = "row";
+
+        var edit = document.createElement("button");
+        edit.textContent = "Edit";
+        edit.onclick = function () {
+          editingId = n.id;
+          titleEl.value = n.title; moduleEl.value = n.module; textEl.value = n.text;
+          saveBtn.textContent = "Update note";
+          cancelBtn.hidden = false;
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+
+        var del = document.createElement("button");
+        del.textContent = "Delete";
+        del.className = "danger";
+        del.onclick = function () {
+          if (confirm("Delete this note?")) {
+            notes = notes.filter(function (x) { return x.id !== n.id; });
+            persist();
+            if (editingId === n.id) resetForm();
+            render();
+          }
+        };
+
+        row.appendChild(edit);
+        row.appendChild(del);
+        box.appendChild(row);
+        listEl.appendChild(box);
+      });
+    }
+
+    saveBtn.onclick = function () {
+      var title = titleEl.value.trim();
+      var text = textEl.value.trim();
+      if (!title || !text) { alert("Please add a title and some text."); return; }
+      var mod = moduleEl.value.trim();
+      if (editingId) {
+        notes.forEach(function (n) {
+          if (n.id === editingId) { n.title = title; n.module = mod; n.text = text; }
+        });
+      } else {
+        notes.unshift({ id: Date.now(), title: title, module: mod, text: text });
+      }
+      persist();
+      resetForm();
+      render();
+    };
+    cancelBtn.onclick = resetForm;
+    searchEl.oninput = render;
+
+    load();
+    render();
+  </script>
+</body>
+</html>
