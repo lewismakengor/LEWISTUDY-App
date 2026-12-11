@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CAT | LEWISTUDY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      padding: 16px 14px 40px;
+      font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+      color: #fff;
+      background:
+        radial-gradient(circle at 0% 0%, #3a1a8a 0, transparent 35%),
+        radial-gradient(circle at 100% 100%, #1a3a9a 0, transparent 35%),
+        #050816;
+    }
+    .wrap { max-width: 700px; margin: 0 auto; }
+    .back {
+      display: inline-block; margin-bottom: 12px; padding: 8px 14px;
+      color: #fff; text-decoration: none; font-size: .9rem;
+      border: 1px solid rgba(140,100,255,.5); border-radius: 12px;
+      background: rgba(120,80,255,.15);
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 4px; }
+    h2 { font-size: 1.1rem; margin-bottom: 10px; }
+    .sub { opacity: .8; font-style: italic; margin-bottom: 16px; font-size: .9rem; }
+    .panel {
+      padding: 16px; margin-bottom: 18px; border-radius: 20px;
+      border: 2px solid #ffa21f; box-shadow: 0 0 16px #ffa21f55;
+      background: linear-gradient(145deg, #d9730a44, #6b330588);
+    }
+    label { display: block; margin: 8px 0 4px; font-size: .85rem; opacity: .9; }
+    input, select {
+      width: 100%; margin-bottom: 8px; padding: 12px;
+      font: inherit; color: #fff; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35);
+    }
+    select option { color: #000; }
+    button {
+      padding: 11px 18px; font: inherit; font-weight: 600; color: #fff;
+      border: none; border-radius: 12px; cursor: pointer; background: #e8800f;
+    }
+    button.ghost { background: transparent; border: 1px solid rgba(255,255,255,.4); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .timer { font-size: 1.6rem; font-weight: 800; }
+    .timer.low { color: #ff5a5a; }
+    .meta { font-size: .85rem; opacity: .85; }
+    .q { font-size: 1.1rem; font-weight: 600; margin: 8px 0 14px; white-space: pre-wrap; }
+    .opt {
+      display: block; width: 100%; margin-bottom: 8px; padding: 12px 14px;
+      text-align: left; font-weight: 400; background: rgba(0,0,0,.35);
+      border: 1px solid rgba(255,255,255,.3);
+    }
+    .opt.sel { background: #e8800f; border-color: #ffc36b; font-weight: 600; }
+    .score { font-size: 2.2rem; font-weight: 800; text-align: center; margin: 6px 0; }
+    .center { text-align: center; opacity: .9; margin-bottom: 10px; }
+    .rev { padding: 12px; margin-bottom: 10px; border-radius: 14px; background: rgba(255,255,255,.06);
+           border: 1px solid rgba(255,255,255,.2); font-size: .9rem; }
+    .rev.ok { border-color: #22d63a; }
+    .rev.no { border-color: #ff5a5a; }
+    .rev p { white-space: pre-wrap; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .empty { text-align: center; opacity: .75; padding: 14px; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">← Home</a>
+    <h1>⏱️ CAT</h1>
+    <p class="sub">Take timed assessments. No hints, no feedback until you submit.</p>
+    <div class="panel" id="main"></div>
+  </div>
+
+  <script>
+    var QKEY = "lewistudy_questions";
+    var RKEY = "lewistudy_results";
+    var questions = [];
+    var test = [];
+    var answers = [];
+    var qi = 0;
+    var endTime = 0;
+    var startTime = 0;
+    var timerId = null;
+    var phase = "setup";
+    var chosenModule = "";
+
+    function read(key) {
+      try { return JSON.parse(localStorage.getItem(key)) || []; }
+      catch (e) { return []; }
+    }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    function btn(label, cls, fn) {
+      var b = el("button", cls, label);
+      b.onclick = fn;
+      return b;
+    }
+    function shuffle(a) {
+      a = a.slice();
+      for (var i = a.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var t = a[i]; a[i] = a[j]; a[j] = t;
+      }
+      return a;
+    }
+    function fmt(sec) {
+      sec = Math.max(0, sec);
+      var m = Math.floor(sec / 60), s = sec % 60;
+      return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+    }
+    function modules() {
+      var seen = {};
+      questions.forEach(function (q) { if (q.module) seen[q.module] = true; });
+      return Object.keys(seen);
+    }
+
+    var main = document.getElementById("main");
+
+    function renderSetup() {
+      main.innerHTML = "";
+      main.appendChild(el("h2", "", "Set up your assessment"));
+      if (!questions.length) {
+        main.appendChild(el("p", "empty", "No questions yet. Upload a PDF in Notes or add questions in Quizzes first."));
+        return;
+      }
+      main.appendChild(el("label", "", "Module"));
+      var sel = el("select");
+      var all = el("option", "", "All modules (" + questions.length + " questions)");
+      all.value = "";
+      sel.appendChild(all);
+      modules().forEach(function (m) {
+        var o = el("option", "", m);
+        o.value = m;
+        sel.appendChild(o);
+      });
+      main.appendChild(sel);
+
+      main.appendChild(el("label", "", "Number of questions"));
+      var count = el("input");
+      count.type = "number"; count.min = 1;
+      count.value = Math.min(10, questions.length);
+      main.appendChild(count);
+
+      main.appendChild(el("label", "", "Time limit (minutes)"));
+      var mins = el("input");
+      mins.type = "number"; mins.min = 1;
+      mins.value = 10;
+      main.appendChild(mins);
+
+      main.appendChild(btn("Start assessment", "", function () {
+        var pool = questions.filter(function (q) { return !sel.value || q.module === sel.value; });
+        var n = Math.min(parseInt(count.value, 10) || 1, pool.length);
+        var m = parseInt(mins.value, 10);
+        if (!pool.length) { alert("No questions for that module."); return; }
+        if (!m || m < 1) { alert("Enter a time limit of at least 1 minute."); return; }
+        chosenModule = sel.value;
+        test = shuffle(pool).slice(0, n);
+        answers = test.map(function () { return -1; });
+        qi = 0;
+        startTime = Date.now();
+        endTime = startTime + m * 60 * 1000;
+        phase = "test";
+        timerId = setInterval(tick, 500);
+        renderTest();
+      }));
+    }
+
+    function tick() {
+      var left = Math.ceil((endTime - Date.now()) / 1000);
+      var t = document.getElementById("timer");
+      if (t) {
+        t.textContent = fmt(left);
+        t.className = "timer" + (left <= 60 ? " low" : "");
+      }
+      if (left <= 0) submit(true);
+    }
+
+    function renderTest() {
+      main.innerHTML = "";
+      var left = Math.ceil((endTime - Date.now()) / 1000);
+      var bar = el("div", "bar");
+      bar.appendChild(el("span", "meta", "Question " + (qi + 1) + " of " + test.length));
+      var t = el("span", "timer" + (left <= 60 ? " low" : ""), fmt(left));
+      t.id = "timer";
+      bar.appendChild(t);
+      main.appendChild(bar);
+
+      var q = test[qi];
+      main.appendChild(el("p", "q", q.text));
+      q.options.forEach(function (opt, i) {
+        main.appendChild(btn(opt, "opt" + (answers[qi] === i ? " sel" : ""), function () {
+          answers[qi] = i;
+          renderTest();
+        }));
+      });
+
+      var row = el("div", "row");
+      if (qi > 0) row.appendChild(btn("◀ Prev", "ghost", function () { qi--; renderTest(); }));
+      if (qi < test.length - 1) row.appendChild(btn("Next ▶", "ghost", function () { qi++; renderTest(); }));
+      row.appendChild(btn("Submit test", "", function () {
+        var blank = answers.filter(function (a) { return a === -1; }).length;
+        var msg = blank ? blank + " question(s) unanswered. Submit anyway?" : "Submit your test?";
+        if (confirm(msg)) submit(false);
+      }));
+      main.appendChild(row);
+    }
+
+    function submit(timeUp) {
+      if (phase !== "test") return;
+      phase = "result";
+      clearInterval(timerId);
+      var used = Math.min(Math.round((Date.now() - startTime) / 1000), Math.round((endTime - startTime) / 1000));
+      var score = 0;
+      test.forEach(function (q, i) { if (answers[i] === q.correct) score++; });
+      try {
+        var results = read(RKEY);
+        results.push({ date: new Date().toISOString(), score: score, total: test.length, module: chosenModule, type: "cat", seconds: used });
+        localStorage.setItem(RKEY, JSON.stringify(results));
+      } catch (e) {}
+      renderResult(score, used, timeUp);
+    }
+
+    function renderResult(score, used, timeUp) {
+      main.innerHTML = "";
+      main.appendChild(el("h2", "", timeUp ? "Time's up ⏰" : "Assessment complete 🎉"));
+      var pct = Math.round(score / test.length * 100);
+      main.appendChild(el("p", "score", score + " / " + test.length + "  (" + pct + "%)"));
+      main.appendChild(el("p", "center", "Time used: " + fmt(used)));
+
+      test.forEach(function (q, i) {
+        var ok = answers[i] === q.correct;
+        var box = el("div", "rev " + (ok ? "ok" : "no"));
+        box.appendChild(el("p", "", (ok ? "✅ " : "❌ ") + q.text));
+        box.appendChild(el("p", "", "Your answer: " + (answers[i] === -1 ? "Not answered" : q.options[answers[i]])));
+        if (!ok) box.appendChild(el("p", "", "Correct answer: " + q.options[q.correct]));
+        main.appendChild(box);
+      });
+
+      var row = el("div", "row");
+      row.appendChild(btn("Take another", "", function () { phase = "setup"; renderSetup(); }));
+      main.appendChild(row);
+    }
+
+    questions = read(QKEY);
+    renderSetup();
+  </script>
+</body>
+</html>
