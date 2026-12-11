@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quizzes | LEWISTUDY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      padding: 16px 14px 40px;
+      font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+      color: #fff;
+      background:
+        radial-gradient(circle at 0% 0%, #3a1a8a 0, transparent 35%),
+        radial-gradient(circle at 100% 100%, #1a3a9a 0, transparent 35%),
+        #050816;
+    }
+    .wrap { max-width: 700px; margin: 0 auto; }
+    .back {
+      display: inline-block; margin-bottom: 12px; padding: 8px 14px;
+      color: #fff; text-decoration: none; font-size: .9rem;
+      border: 1px solid rgba(140,100,255,.5); border-radius: 12px;
+      background: rgba(120,80,255,.15);
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 4px; }
+    h2 { font-size: 1.1rem; margin-bottom: 10px; }
+    .sub { opacity: .8; font-style: italic; margin-bottom: 16px; font-size: .9rem; }
+    .panel {
+      padding: 16px; margin-bottom: 18px; border-radius: 20px;
+      border: 2px solid #22d63a; box-shadow: 0 0 16px #22d63a55;
+      background: linear-gradient(145deg, #0f9d1a44, #064d0c88);
+    }
+    .q { font-size: 1.15rem; font-weight: 600; margin: 8px 0 14px; white-space: pre-wrap; }
+    .meta { font-size: .85rem; opacity: .85; }
+    .opt {
+      display: block; width: 100%; margin-bottom: 8px; padding: 12px 14px;
+      text-align: left; font: inherit; color: #fff; cursor: pointer;
+      border-radius: 12px; border: 1px solid rgba(255,255,255,.3);
+      background: rgba(0,0,0,.35);
+    }
+    .opt.right { background: #148a22; border-color: #22d63a; }
+    .opt.wrong { background: #a82a2a; border-color: #ff5a5a; }
+    .msg { margin: 10px 0; font-weight: 600; }
+    .score { font-size: 2.2rem; font-weight: 800; text-align: center; margin: 10px 0; }
+    input, select {
+      width: 100%; margin-bottom: 10px; padding: 12px;
+      font: inherit; color: #fff; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35);
+    }
+    textarea {
+      width: 100%; min-height: 80px; margin-bottom: 10px; padding: 12px;
+      font: inherit; color: #fff; border-radius: 12px; resize: vertical;
+      border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35);
+    }
+    select option { color: #000; }
+    button.main {
+      padding: 11px 18px; font: inherit; font-weight: 600; color: #fff;
+      border: none; border-radius: 12px; cursor: pointer; background: #14a824;
+    }
+    button.ghost {
+      padding: 11px 18px; font: inherit; font-weight: 600; color: #fff;
+      border-radius: 12px; cursor: pointer; background: transparent;
+      border: 1px solid rgba(255,255,255,.4);
+    }
+    button.danger {
+      padding: 6px 12px; font: inherit; font-size: .8rem; color: #fff;
+      border: none; border-radius: 10px; cursor: pointer; background: #d83a3a;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 12px; margin-bottom: 8px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06);
+    }
+    .item span { font-size: .9rem; overflow-wrap: anywhere; }
+    .empty { text-align: center; opacity: .75; padding: 14px; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">← Home</a>
+    <h1>📝 Quizzes</h1>
+    <p class="sub">Test your knowledge. Build your own questions, then quiz yourself.</p>
+
+    <div class="panel" id="quiz"></div>
+
+    <div class="panel">
+      <h2>Add a question</h2>
+      <textarea id="qtext" placeholder="Question"></textarea>
+      <input id="oa" placeholder="Option A">
+      <input id="ob" placeholder="Option B">
+      <input id="oc" placeholder="Option C (optional)">
+      <input id="od" placeholder="Option D (optional)">
+      <select id="correct">
+        <option value="0">Correct answer: A</option>
+        <option value="1">Correct answer: B</option>
+        <option value="2">Correct answer: C</option>
+        <option value="3">Correct answer: D</option>
+      </select>
+      <input id="module" placeholder="Module (optional)">
+      <button class="main" id="add">Add question</button>
+    </div>
+
+    <h2>Question bank</h2>
+    <div id="list"></div>
+  </div>
+
+  <script>
+    var QKEY = "lewistudy_questions";
+    var RKEY = "lewistudy_results";
+    var questions = [];
+    var queue = [];
+    var qi = 0;
+    var score = 0;
+    var answered = false;
+    var running = false;
+    var finished = false;
+    var chosenModule = "";
+
+    function read(key) {
+      try { return JSON.parse(localStorage.getItem(key)) || []; }
+      catch (e) { return []; }
+    }
+    function write(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); }
+      catch (e) { alert("Could not save in this browser."); }
+    }
+
+    var quizEl = document.getElementById("quiz");
+    var listEl = document.getElementById("list");
+
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    function btn(label, cls, fn) {
+      var b = el("button", cls, label);
+      b.onclick = fn;
+      return b;
+    }
+
+    function modules() {
+      var seen = {};
+      questions.forEach(function (q) { if (q.module) seen[q.module] = true; });
+      return Object.keys(seen);
+    }
+
+    function shuffle(a) {
+      for (var i = a.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var t = a[i]; a[i] = a[j]; a[j] = t;
+      }
+      return a;
+    }
+
+    function startQuiz(mod) {
+      chosenModule = mod;
+      queue = shuffle(questions.filter(function (q) { return !mod || q.module === mod; }));
+      if (!queue.length) { alert("No questions for that choice."); return; }
+      qi = 0; score = 0; answered = false; running = true; finished = false;
+      renderQuiz();
+    }
+
+    function renderQuiz() {
+      quizEl.innerHTML = "";
+
+      if (!running && !finished) {
+        quizEl.appendChild(el("h2", "", "Start a quiz"));
+        if (!questions.length) {
+          quizEl.appendChild(el("p", "empty", "No questions yet. Add your first question below."));
+          return;
+        }
+        var sel = el("select");
+        var all = el("option", "", "All modules (" + questions.length + " questions)");
+        all.value = "";
+        sel.appendChild(all);
+        modules().forEach(function (m) {
+          var o = el("option", "", m);
+          o.value = m;
+          sel.appendChild(o);
+        });
+        quizEl.appendChild(sel);
+        quizEl.appendChild(btn("Start quiz", "main", function () { startQuiz(sel.value); }));
+        return;
+      }
+
+      if (finished) {
+        quizEl.appendChild(el("h2", "", "Quiz complete 🎉"));
+        var pct = Math.round(score / queue.length * 100);
+        quizEl.appendChild(el("p", "score", score + " / " + queue.length + "  (" + pct + "%)"));
+        var row = el("div", "row");
+        row.appendChild(btn("Try again", "main", function () { startQuiz(chosenModule); }));
+        row.appendChild(btn("Back", "ghost", function () { finished = false; renderQuiz(); }));
+        quizEl.appendChild(row);
+        return;
+      }
+
+      var q = queue[qi];
+      quizEl.appendChild(el("p", "meta", "Question " + (qi + 1) + " of " + queue.length +
+        "  •  Score " + score + (q.module ? "  •  " + q.module : "")));
+      quizEl.appendChild(el("p", "q", q.text));
+
+      q.options.forEach(function (opt, i) {
+        var b = el("button", "opt", opt);
+        b.onclick = function () {
+          if (answered) return;
+          answered = true;
+          if (i === q.correct) { score++; b.classList.add("right"); }
+          else {
+            b.classList.add("wrong");
+            quizEl.querySelectorAll(".opt")[q.correct].classList.add("right");
+          }
+          var m = el("p", "msg", i === q.correct ? "✅ Correct!" : "❌ Not quite. The right answer is highlighted.");
+          quizEl.appendChild(m);
+          var last = qi === queue.length - 1;
+          quizEl.appendChild(btn(last ? "Finish" : "Next question", "main", function () {
+            if (last) {
+              var results = read(RKEY);
+              results.push({ date: new Date().toISOString(), score: score, total: queue.length, module: chosenModule });
+              write(RKEY, results);
+              running = false; finished = true;
+            } else { qi++; answered = false; }
+            renderQuiz();
+          }));
+        };
+        quizEl.appendChild(b);
+      });
+
+      quizEl.appendChild(btn("Quit quiz", "ghost", function () {
+        if (confirm("Quit this quiz?")) { running = false; finished = false; renderQuiz(); }
+      }));
+    }
+
+    function renderList() {
+      listEl.innerHTML = "";
+      if (!questions.length) { listEl.appendChild(el("p", "empty", "Your question bank is empty.")); return; }
+      questions.forEach(function (q) {
+        var item = el("div", "item");
+        item.appendChild(el("span", "", q.text));
+        item.appendChild(btn("Delete", "danger", function () {
+          if (confirm("Delete this question?")) {
+            questions = questions.filter(function (x) { return x.id !== q.id; });
+            write(QKEY, questions);
+            running = false; finished = false;
+            renderQuiz(); renderList();
+          }
+        }));
+        listEl.appendChild(item);
+      });
+    }
+
+    document.getElementById("add").onclick = function () {
+      var text = document.getElementById("qtext").value.trim();
+      var raw = ["oa", "ob", "oc", "od"].map(function (id) { return document.getElementById(id).value.trim(); });
+      var correctText = raw[parseInt(document.getElementById("correct").value, 10)];
+      var options = raw.filter(function (o) { return o; });
+      if (!text || !raw[0] || !raw[1]) { alert("Add a question and at least options A and B."); return; }
+      if (!correctText) { alert("The correct answer you picked is empty."); return; }
+      questions.push({
+        id: Date.now(), text: text, options: options,
+        correct: options.indexOf(correctText),
+        module: document.getElementById("module").value.trim()
+      });
+      write(QKEY, questions);
+      ["qtext", "oa", "ob", "oc", "od", "module"].forEach(function (id) { document.getElementById(id).value = ""; });
+      document.getElementById("correct").value = "0";
+      if (!running) renderQuiz();
+      renderList();
+    };
+
+    questions = read(QKEY);
+    renderQuiz();
+    renderList();
+  </script>
+</body>
+</html>
