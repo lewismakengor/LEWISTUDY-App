@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flash Cards | LEWISTUDY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      padding: 16px 14px 40px;
+      font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+      color: #fff;
+      background:
+        radial-gradient(circle at 0% 0%, #3a1a8a 0, transparent 35%),
+        radial-gradient(circle at 100% 100%, #1a3a9a 0, transparent 35%),
+        #050816;
+    }
+    .wrap { max-width: 700px; margin: 0 auto; }
+    .back {
+      display: inline-block; margin-bottom: 12px; padding: 8px 14px;
+      color: #fff; text-decoration: none; font-size: 0.9rem;
+      border: 1px solid rgba(140,100,255,.5); border-radius: 12px;
+      background: rgba(120,80,255,.15);
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 4px; }
+    h2 { font-size: 1.1rem; margin-bottom: 10px; }
+    .sub { opacity: .8; font-style: italic; margin-bottom: 16px; font-size: .9rem; }
+    .panel {
+      padding: 16px; margin-bottom: 18px; border-radius: 20px;
+      border: 2px solid #b44cff; box-shadow: 0 0 16px #b44cff55;
+      background: linear-gradient(145deg, #8a1fd844, #3d0a6b88);
+    }
+    .flip {
+      display: grid; place-items: center; min-height: 190px; padding: 20px;
+      margin-bottom: 12px; text-align: center; cursor: pointer;
+      font-size: 1.2rem; white-space: pre-wrap; border-radius: 18px;
+      border: 2px solid #b44cff; background: linear-gradient(145deg, #8a1fd8, #3d0a6b);
+    }
+    .flip.back { background: linear-gradient(145deg, #0f9d85, #064d42); border-color: #1de0c0; }
+    .side { font-size: .75rem; opacity: .8; letter-spacing: 1px; margin-bottom: 8px; }
+    .meta { text-align: center; margin-bottom: 10px; font-size: .85rem; opacity: .85; }
+    input, textarea, select {
+      width: 100%; margin-bottom: 10px; padding: 12px;
+      font: inherit; color: #fff; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35);
+    }
+    select option { color: #000; }
+    textarea { min-height: 90px; resize: vertical; }
+    button {
+      padding: 11px 16px; font: inherit; font-weight: 600; color: #fff;
+      border: none; border-radius: 12px; cursor: pointer; background: #8a1fd8;
+    }
+    button.ghost { background: transparent; border: 1px solid rgba(255,255,255,.4); }
+    button.danger { background: #d83a3a; padding: 6px 12px; font-size: .8rem; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 12px; margin-bottom: 8px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06);
+    }
+    .item span { font-size: .9rem; overflow-wrap: anywhere; }
+    .empty { text-align: center; opacity: .75; padding: 20px; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">← Home</a>
+    <h1>🃏 Flash Cards</h1>
+    <p class="sub">Tap a card to flip it. Memorize key concepts.</p>
+
+    <div class="panel" id="study"></div>
+
+    <div class="panel">
+      <h2>Add a card</h2>
+      <select id="fromNote"><option value="">Start from one of my notes (optional)</option></select>
+      <input id="front" placeholder="Front (question or term)">
+      <textarea id="back" placeholder="Back (answer or definition)"></textarea>
+      <input id="module" placeholder="Module (optional)">
+      <button id="add">Add card</button>
+    </div>
+
+    <h2>All cards</h2>
+    <div id="list"></div>
+  </div>
+
+  <script>
+    var CARDS_KEY = "lewistudy_cards";
+    var NOTES_KEY = "lewistudy_notes";
+    var cards = [];
+    var notes = [];
+    var idx = 0;
+    var showBack = false;
+
+    function read(key) {
+      try { return JSON.parse(localStorage.getItem(key)) || []; }
+      catch (e) { return []; }
+    }
+    function save() {
+      try { localStorage.setItem(CARDS_KEY, JSON.stringify(cards)); }
+      catch (e) { alert("Could not save cards in this browser."); }
+    }
+
+    var studyEl = document.getElementById("study");
+    var listEl = document.getElementById("list");
+    var fromNote = document.getElementById("fromNote");
+    var frontEl = document.getElementById("front");
+    var backEl = document.getElementById("back");
+    var moduleEl = document.getElementById("module");
+
+    function btn(label, cls, fn) {
+      var b = document.createElement("button");
+      b.textContent = label;
+      if (cls) b.className = cls;
+      b.onclick = fn;
+      return b;
+    }
+
+    function renderStudy() {
+      studyEl.innerHTML = "";
+      if (!cards.length) {
+        var e = document.createElement("p");
+        e.className = "empty";
+        e.textContent = "No cards yet. Add your first card below.";
+        studyEl.appendChild(e);
+        return;
+      }
+      if (idx >= cards.length) idx = 0;
+      var c = cards[idx];
+
+      var meta = document.createElement("p");
+      meta.className = "meta";
+      meta.textContent = "Card " + (idx + 1) + " of " + cards.length + (c.module ? "  •  " + c.module : "");
+      studyEl.appendChild(meta);
+
+      var card = document.createElement("div");
+      card.className = "flip" + (showBack ? " back" : "");
+      var inner = document.createElement("div");
+      var side = document.createElement("div");
+      side.className = "side";
+      side.textContent = showBack ? "ANSWER" : "QUESTION";
+      var body = document.createElement("div");
+      body.textContent = showBack ? c.back : c.front;
+      inner.appendChild(side);
+      inner.appendChild(body);
+      card.appendChild(inner);
+      card.onclick = function () { showBack = !showBack; renderStudy(); };
+      studyEl.appendChild(card);
+
+      var row = document.createElement("div");
+      row.className = "row";
+      row.appendChild(btn("◀ Prev", "ghost", function () {
+        idx = (idx - 1 + cards.length) % cards.length; showBack = false; renderStudy();
+      }));
+      row.appendChild(btn("Flip", "", function () { showBack = !showBack; renderStudy(); }));
+      row.appendChild(btn("Next ▶", "ghost", function () {
+        idx = (idx + 1) % cards.length; showBack = false; renderStudy();
+      }));
+      row.appendChild(btn("🔀 Shuffle", "ghost", function () {
+        for (var i = cards.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var t = cards[i]; cards[i] = cards[j]; cards[j] = t;
+        }
+        idx = 0; showBack = false; save(); render();
+      }));
+      studyEl.appendChild(row);
+    }
+
+    function renderList() {
+      listEl.innerHTML = "";
+      cards.forEach(function (c) {
+        var item = document.createElement("div");
+        item.className = "item";
+        var s = document.createElement("span");
+        s.textContent = c.front;
+        item.appendChild(s);
+        item.appendChild(btn("Delete", "danger", function () {
+          if (confirm("Delete this card?")) {
+            cards = cards.filter(function (x) { return x.id !== c.id; });
+            save(); render();
+          }
+        }));
+        listEl.appendChild(item);
+      });
+    }
+
+    function render() { renderStudy(); renderList(); }
+
+    notes = read(NOTES_KEY);
+    notes.forEach(function (n) {
+      var o = document.createElement("option");
+      o.value = n.id;
+      o.textContent = n.title;
+      fromNote.appendChild(o);
+    });
+    fromNote.onchange = function () {
+      var n = notes.filter(function (x) { return String(x.id) === fromNote.value; })[0];
+      if (!n) return;
+      if (!frontEl.value) frontEl.value = n.title;
+      backEl.value = n.text;
+      moduleEl.value = n.module || "";
+    };
+
+    document.getElementById("add").onclick = function () {
+      var f = frontEl.value.trim(), b = backEl.value.trim();
+      if (!f || !b) { alert("Please fill in the front and the back."); return; }
+      cards.push({ id: Date.now(), front: f, back: b, module: moduleEl.value.trim() });
+      frontEl.value = ""; backEl.value = ""; moduleEl.value = ""; fromNote.value = "";
+      idx = cards.length - 1; showBack = false;
+      save(); render();
+    };
+
+    cards = read(CARDS_KEY);
+    render();
+  </script>
+</body>
+</html>
