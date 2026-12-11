@@ -1,9 +1,10 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Notes | LEWISTUDY</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -19,11 +20,12 @@
     .wrap { max-width: 700px; margin: 0 auto; }
     .back {
       display: inline-block; margin-bottom: 12px; padding: 8px 14px;
-      color: #fff; text-decoration: none; font-size: 0.9rem;
+      color: #fff; text-decoration: none; font-size: .9rem;
       border: 1px solid rgba(140,100,255,.5); border-radius: 12px;
       background: rgba(120,80,255,.15);
     }
     h1 { font-size: 1.6rem; margin-bottom: 4px; }
+    h2 { font-size: 1.1rem; margin-bottom: 10px; }
     .sub { opacity: .8; font-style: italic; margin-bottom: 16px; font-size: .9rem; }
     .card {
       padding: 16px; margin-bottom: 18px; border-radius: 20px;
@@ -35,22 +37,29 @@
       font: inherit; color: #fff; border-radius: 12px;
       border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35);
     }
-    textarea { min-height: 120px; resize: vertical; }
+    input[type=file] { padding: 10px; }
+    textarea { min-height: 110px; resize: vertical; }
     button {
       padding: 11px 18px; font: inherit; font-weight: 600; color: #fff;
       border: none; border-radius: 12px; cursor: pointer; background: #1e7bff;
     }
     button.ghost { background: transparent; border: 1px solid rgba(255,255,255,.4); }
     button.danger { background: #d83a3a; }
+    button.gen { background: #14a824; }
+    button:disabled { opacity: .5; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .status { margin: 4px 0 2px; font-size: .9rem; min-height: 1.2em; }
+    details { margin-top: 12px; }
+    summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
     .note {
       padding: 14px; margin-bottom: 12px; border-radius: 16px;
       border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06);
     }
-    .note h3 { font-size: 1.05rem; }
-    .tag { display: inline-block; margin: 4px 0 8px; padding: 2px 10px; font-size: .75rem;
+    .note h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
+    .tag { display: inline-block; margin: 4px 6px 8px 0; padding: 2px 10px; font-size: .75rem;
            border-radius: 99px; background: #a020f0; }
-    .note p { white-space: pre-wrap; font-size: .95rem; opacity: .92; margin-bottom: 10px; }
+    .tag.g { background: #14a824; }
+    .note p { white-space: pre-wrap; font-size: .9rem; opacity: .9; margin-bottom: 10px; overflow-wrap: anywhere; }
     .note button { padding: 7px 14px; font-size: .85rem; }
     .empty { text-align: center; opacity: .7; padding: 20px; font-style: italic; }
   </style>
@@ -59,16 +68,25 @@
   <div class="wrap">
     <a class="back" href="index.html">← Home</a>
     <h1>📖 Notes / Sources</h1>
-    <p class="sub">Add your module notes here. Quizzes and flash cards will use them.</p>
+    <p class="sub">Upload your PDFs. Flash cards and quiz questions are created from them automatically.</p>
 
     <div class="card">
-      <input id="title" placeholder="Note title (e.g. Pipelining basics)">
-      <input id="module" placeholder="Module (e.g. Computer Organization)">
-      <textarea id="text" placeholder="Write or paste your note..."></textarea>
-      <div class="row">
-        <button id="save">Save note</button>
-        <button id="cancel" class="ghost" hidden>Cancel edit</button>
-      </div>
+      <h2>Upload a PDF</h2>
+      <input type="file" id="pdf" accept="application/pdf">
+      <input id="pdfModule" placeholder="Module (optional, e.g. Computer Organization)">
+      <button id="upload">Upload and create cards</button>
+      <p class="status" id="status"></p>
+
+      <details>
+        <summary>Or type a note yourself</summary>
+        <input id="title" placeholder="Note title">
+        <input id="module" placeholder="Module (optional)">
+        <textarea id="text" placeholder="Write or paste your note..."></textarea>
+        <div class="row">
+          <button id="save">Save note</button>
+          <button id="cancel" class="ghost" hidden>Cancel edit</button>
+        </div>
+      </details>
     </div>
 
     <input id="search" placeholder="🔍 Search notes...">
@@ -76,10 +94,185 @@
   </div>
 
   <script>
-    var KEY = "lewistudy_notes";
+    var NOTES = "lewistudy_notes";
+    var CARDS = "lewistudy_cards";
+    var QS = "lewistudy_questions";
+    var MAX_ITEMS = 20;
+    var MAX_CHARS = 150000;
     var notes = [];
     var editingId = null;
 
+    var STOP = ("about above after again against because before being below between both could "
+      + "during each from further have having here itself just more most other over same should "
+      + "some such than that their them then there these they this those through under until very "
+      + "were what when where which while will with would your into only also been does doing "
+      + "many much must shall using used uses use can its the and for are but not you all any "
+      + "may might upon whose whom").split(" ");
+    var stopSet = {};
+    STOP.forEach(function (w) { stopSet[w] = true; });
+
+    /* ---------- storage ---------- */
+    function read(key) {
+      try { return JSON.parse(localStorage.getItem(key)) || []; }
+      catch (e) { return []; }
+    }
+    function write(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); return true; }
+      catch (e) { alert("Browser storage is full or blocked. Try deleting some notes."); return false; }
+    }
+
+    /* ---------- generation (simple rules, no AI) ---------- */
+    function shuffle(a) {
+      a = a.slice();
+      for (var i = a.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var t = a[i]; a[i] = a[j]; a[j] = t;
+      }
+      return a;
+    }
+    function sentences(text) {
+      var out = [];
+      text.split(/\n+/).forEach(function (line) {
+        line.split(/[.!?]+\s+/).forEach(function (s) {
+          s = s.replace(/\s+/g, " ").trim();
+          if (s.length >= 40 && s.length <= 220) out.push(s);
+        });
+      });
+      return out;
+    }
+    function spread(list, max) {
+      if (list.length <= max) return list;
+      var step = list.length / max, out = [];
+      for (var i = 0; i < max; i++) out.push(list[Math.floor(i * step)]);
+      return out;
+    }
+    function candidates(s) {
+      var words = s.match(/[A-Za-z][A-Za-z0-9\-]{5,}/g) || [];
+      return words.filter(function (w) { return !stopSet[w.toLowerCase()]; });
+    }
+    function bestWord(s) {
+      var c = candidates(s);
+      if (!c.length) return null;
+      c.sort(function (a, b) { return score(b, s) - score(a, s); });
+      return c[0];
+    }
+    function score(w, s) {
+      var cap = /[A-Z]/.test(w.slice(1)) || (s.indexOf(w) > 0 && /^[A-Z]/.test(w));
+      return w.length + (cap ? 4 : 0);
+    }
+    var DEF = /^([A-Z][A-Za-z0-9\-\/ ]{1,40}?)\s+(is|are|refers to|means|is defined as|is called)\s+(.{15,})$/;
+
+    function generate(note) {
+      var sents = sentences(note.text);
+      var pool = {};
+      sents.forEach(function (s) {
+        candidates(s).forEach(function (w) { pool[w.toLowerCase()] = w; });
+      });
+      var poolList = Object.keys(pool).map(function (k) { return pool[k]; });
+      var base = Date.now();
+      var n = 0;
+
+      var newCards = [];
+      spread(sents, MAX_ITEMS).forEach(function (s) {
+        var m = s.match(DEF);
+        if (m && m[1].split(" ").length <= 6) {
+          newCards.push({ id: base + (n++), noteId: note.id, front: "Define: " + m[1].replace(/^(A|An|The)\s+/, ""), back: s, module: note.module || "" });
+        } else {
+          var w = bestWord(s);
+          if (w) newCards.push({ id: base + (n++), noteId: note.id, front: s.replace(w, "_____"), back: w, module: note.module || "" });
+        }
+      });
+
+      var newQs = [];
+      if (poolList.length >= 4) {
+        spread(sents, MAX_ITEMS).forEach(function (s) {
+          var w = bestWord(s);
+          if (!w) return;
+          var others = shuffle(poolList);
+          others.sort(function (a, b) { return Math.abs(a.length - w.length) - Math.abs(b.length - w.length); });
+          var used = {};
+          used[w.toLowerCase().slice(0, 5)] = true;
+          var picks = [];
+          others.forEach(function (x) {
+            var stem = x.toLowerCase().slice(0, 5);
+            if (picks.length < 3 && !used[stem]) { used[stem] = true; picks.push(x); }
+          });
+          if (picks.length < 3) return;
+          var opts = shuffle([w].concat(picks));
+          newQs.push({
+            id: base + (n++), noteId: note.id,
+            text: "Fill in the blank:\n" + s.replace(w, "_____"),
+            options: opts, correct: opts.indexOf(w), module: note.module || ""
+          });
+        });
+      }
+
+      var cards = read(CARDS).filter(function (c) { return c.noteId !== note.id; }).concat(newCards);
+      var qs = read(QS).filter(function (q) { return q.noteId !== note.id; }).concat(newQs);
+      write(CARDS, cards);
+      write(QS, qs);
+      note.cardCount = newCards.length;
+      note.qCount = newQs.length;
+      return note;
+    }
+
+    function removeGenerated(noteId) {
+      write(CARDS, read(CARDS).filter(function (c) { return c.noteId !== noteId; }));
+      write(QS, read(QS).filter(function (q) { return q.noteId !== noteId; }));
+    }
+
+    /* ---------- PDF ---------- */
+    async function extractText(file) {
+      var buf = await file.arrayBuffer();
+      var pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      var out = [];
+      for (var i = 1; i <= pdf.numPages; i++) {
+        var page = await pdf.getPage(i);
+        var tc = await page.getTextContent();
+        var s = "";
+        tc.items.forEach(function (it) { s += it.str + (it.hasEOL ? "\n" : " "); });
+        out.push(s);
+      }
+      return out.join("\n");
+    }
+
+    var statusEl = document.getElementById("status");
+    var uploadBtn = document.getElementById("upload");
+
+    uploadBtn.onclick = async function () {
+      var file = document.getElementById("pdf").files[0];
+      if (!file) { statusEl.textContent = "Choose a PDF first."; return; }
+      if (typeof pdfjsLib === "undefined") { statusEl.textContent = "The PDF reader could not load. Check your internet and refresh."; return; }
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      uploadBtn.disabled = true;
+      statusEl.textContent = "Reading PDF...";
+      try {
+        var text = (await extractText(file)).trim();
+        if (text.length < 50) {
+          statusEl.textContent = "No readable text found. It may be a scanned PDF (photos of pages).";
+        } else {
+          var cut = text.length > MAX_CHARS;
+          if (cut) text = text.slice(0, MAX_CHARS);
+          var note = {
+            id: Date.now(), title: file.name.replace(/\.pdf$/i, ""),
+            module: document.getElementById("pdfModule").value.trim(),
+            text: text, source: "pdf"
+          };
+          generate(note);
+          notes.unshift(note);
+          write(NOTES, notes);
+          document.getElementById("pdf").value = "";
+          render();
+          statusEl.textContent = "Done! Created " + note.cardCount + " flash cards and " + note.qCount + " quiz questions."
+            + (cut ? " (Only the first part of a very long PDF was kept.)" : "");
+        }
+      } catch (e) {
+        statusEl.textContent = "Could not read that PDF. Try another file.";
+      }
+      uploadBtn.disabled = false;
+    };
+
+    /* ---------- typed notes + list ---------- */
     var titleEl = document.getElementById("title");
     var moduleEl = document.getElementById("module");
     var textEl = document.getElementById("text");
@@ -88,20 +281,19 @@
     var searchEl = document.getElementById("search");
     var listEl = document.getElementById("list");
 
-    function load() {
-      try { notes = JSON.parse(localStorage.getItem(KEY)) || []; }
-      catch (e) { notes = []; }
-    }
-    function persist() {
-      try { localStorage.setItem(KEY, JSON.stringify(notes)); }
-      catch (e) { alert("Could not save notes in this browser."); }
-    }
-
     function resetForm() {
       editingId = null;
       titleEl.value = ""; moduleEl.value = ""; textEl.value = "";
       saveBtn.textContent = "Save note";
       cancelBtn.hidden = true;
+    }
+
+    function b(label, cls, fn) {
+      var x = document.createElement("button");
+      x.textContent = label;
+      if (cls) x.className = cls;
+      x.onclick = fn;
+      return x;
     }
 
     function render() {
@@ -113,7 +305,7 @@
       if (!shown.length) {
         var empty = document.createElement("p");
         empty.className = "empty";
-        empty.textContent = notes.length ? "No notes match your search." : "No notes yet. Add your first one above.";
+        empty.textContent = notes.length ? "No notes match your search." : "Nothing here yet. Upload your first PDF above.";
         listEl.appendChild(empty);
         return;
       }
@@ -122,7 +314,7 @@
         box.className = "note";
 
         var h = document.createElement("h3");
-        h.textContent = n.title;
+        h.textContent = (n.source === "pdf" ? "📄 " : "") + n.title;
         box.appendChild(h);
 
         if (n.module) {
@@ -131,38 +323,44 @@
           tag.textContent = n.module;
           box.appendChild(tag);
         }
+        if (n.cardCount !== undefined) {
+          var g = document.createElement("span");
+          g.className = "tag g";
+          g.textContent = n.cardCount + " cards • " + n.qCount + " questions";
+          box.appendChild(g);
+        }
 
         var p = document.createElement("p");
-        p.textContent = n.text;
+        p.textContent = n.text.length > 300 ? n.text.slice(0, 300) + "..." : n.text;
         box.appendChild(p);
 
         var row = document.createElement("div");
         row.className = "row";
 
-        var edit = document.createElement("button");
-        edit.textContent = "Edit";
-        edit.onclick = function () {
+        row.appendChild(b("Make cards & questions", "gen", function () {
+          generate(n);
+          write(NOTES, notes);
+          render();
+          statusEl.textContent = "Made " + n.cardCount + " flash cards and " + n.qCount + " quiz questions from \"" + n.title + "\".";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }));
+        row.appendChild(b("Edit", "", function () {
           editingId = n.id;
-          titleEl.value = n.title; moduleEl.value = n.module; textEl.value = n.text;
+          titleEl.value = n.title; moduleEl.value = n.module || ""; textEl.value = n.text;
           saveBtn.textContent = "Update note";
           cancelBtn.hidden = false;
+          document.querySelector("details").open = true;
           window.scrollTo({ top: 0, behavior: "smooth" });
-        };
-
-        var del = document.createElement("button");
-        del.textContent = "Delete";
-        del.className = "danger";
-        del.onclick = function () {
-          if (confirm("Delete this note?")) {
+        }));
+        row.appendChild(b("Delete", "danger", function () {
+          if (confirm("Delete this note and the cards and questions made from it?")) {
             notes = notes.filter(function (x) { return x.id !== n.id; });
-            persist();
+            write(NOTES, notes);
+            removeGenerated(n.id);
             if (editingId === n.id) resetForm();
             render();
           }
-        };
-
-        row.appendChild(edit);
-        row.appendChild(del);
+        }));
         box.appendChild(row);
         listEl.appendChild(box);
       });
@@ -180,14 +378,14 @@
       } else {
         notes.unshift({ id: Date.now(), title: title, module: mod, text: text });
       }
-      persist();
+      write(NOTES, notes);
       resetForm();
       render();
     };
     cancelBtn.onclick = resetForm;
     searchEl.oninput = render;
 
-    load();
+    notes = read(NOTES);
     render();
   </script>
 </body>
