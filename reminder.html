@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reminders | LEWISTUDY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      padding: 16px 14px 40px;
+      font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+      color: #fff;
+      background:
+        radial-gradient(circle at 0% 0%, #3a1a8a 0, transparent 35%),
+        radial-gradient(circle at 100% 100%, #1a3a9a 0, transparent 35%),
+        #050816;
+    }
+    .wrap { max-width: 700px; margin: 0 auto; }
+    .back {
+      display: inline-block; margin-bottom: 12px; padding: 8px 14px;
+      color: #fff; text-decoration: none; font-size: .9rem;
+      border: 1px solid rgba(140,100,255,.5); border-radius: 12px;
+      background: rgba(120,80,255,.15);
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 4px; }
+    h2 { font-size: 1.1rem; margin-bottom: 10px; }
+    .sub { opacity: .8; font-style: italic; margin-bottom: 16px; font-size: .9rem; }
+    .panel {
+      padding: 16px; margin-bottom: 18px; border-radius: 20px;
+      border: 2px solid #1de0c0; box-shadow: 0 0 16px #1de0c055;
+      background: linear-gradient(145deg, #0f9d8544, #064d4288);
+    }
+    label { display: block; margin: 6px 0 4px; font-size: .85rem; opacity: .9; }
+    input, select {
+      width: 100%; margin-bottom: 8px; padding: 12px;
+      font: inherit; color: #fff; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35);
+      color-scheme: dark;
+    }
+    select option { color: #000; }
+    button {
+      padding: 10px 16px; font: inherit; font-weight: 600; color: #fff;
+      border: none; border-radius: 12px; cursor: pointer; background: #0f9d85;
+    }
+    button.ghost { background: transparent; border: 1px solid rgba(255,255,255,.4); }
+    button.danger { background: #d83a3a; }
+    button.small { padding: 6px 12px; font-size: .8rem; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .alert {
+      padding: 14px; margin-bottom: 12px; border-radius: 16px;
+      border: 2px solid #ffc107; background: rgba(255,193,7,.18);
+    }
+    .alert b { display: block; margin-bottom: 8px; overflow-wrap: anywhere; }
+    .item {
+      padding: 12px; margin-bottom: 10px; border-radius: 14px;
+      border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06);
+    }
+    .item.done { opacity: .55; }
+    .item h3 { font-size: 1rem; overflow-wrap: anywhere; }
+    .item small { display: block; opacity: .8; margin: 2px 0 8px; }
+    .note { font-size: .85rem; opacity: .85; margin-bottom: 10px; }
+    .empty { text-align: center; opacity: .75; padding: 14px; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">← Home</a>
+    <h1>🔔 Reminders</h1>
+    <p class="sub">Never miss a revision.</p>
+
+    <div id="alerts"></div>
+
+    <div class="panel">
+      <h2>New reminder</h2>
+      <label for="title">What do you need to revise?</label>
+      <input id="title" placeholder="e.g. Pipelining, Session 3">
+      <label for="when">When</label>
+      <input id="when" type="datetime-local">
+      <label for="repeat">Repeat</label>
+      <select id="repeat">
+        <option value="none">Does not repeat</option>
+        <option value="daily">Every day</option>
+        <option value="weekly">Every week</option>
+      </select>
+      <button id="add">Add reminder</button>
+    </div>
+
+    <div class="panel">
+      <h2>Notifications</h2>
+      <p class="note" id="permText"></p>
+      <button id="perm" class="ghost">Turn on notifications</button>
+      <p class="note" style="margin-top:10px">
+        Alerts only ring while this app is open in your browser. To be reminded when
+        it's closed, use <b>Add to calendar</b> on a reminder, and your phone's calendar will alert you.
+      </p>
+    </div>
+
+    <h2>Your reminders</h2>
+    <div id="list"></div>
+  </div>
+
+  <script>
+    var KEY = "lewistudy_reminders";
+    var STEP = { daily: 86400000, weekly: 604800000 };
+    var reminders = [];
+    var alerts = [];
+
+    function read() {
+      try { return JSON.parse(localStorage.getItem(KEY)) || []; }
+      catch (e) { return []; }
+    }
+    function save() {
+      try { localStorage.setItem(KEY, JSON.stringify(reminders)); }
+      catch (e) { alert("Could not save in this browser."); }
+    }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    function btn(label, cls, fn) {
+      var b = el("button", cls, label);
+      b.onclick = fn;
+      return b;
+    }
+    function fmt(ms) {
+      return new Date(ms).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    }
+
+    /* ---------- notifications ---------- */
+    var permText = document.getElementById("permText");
+    var permBtn = document.getElementById("perm");
+    function updatePerm() {
+      if (!("Notification" in window)) {
+        permText.textContent = "This browser does not support notifications. In-app alerts will still show.";
+        permBtn.hidden = true;
+      } else if (Notification.permission === "granted") {
+        permText.textContent = "Notifications are on.";
+        permBtn.hidden = true;
+      } else if (Notification.permission === "denied") {
+        permText.textContent = "Notifications are blocked in your browser settings. In-app alerts will still show.";
+        permBtn.hidden = true;
+      } else {
+        permText.textContent = "Notifications are off. Turn them on to get a pop-up when a reminder is due.";
+        permBtn.hidden = false;
+      }
+    }
+    permBtn.onclick = function () {
+      Notification.requestPermission().then(updatePerm);
+    };
+    function notify(title) {
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+      try {
+        if ("Notification" in window && Notification.permission === "granted") {
+          new Notification("LEWISTUDY: time to study", { body: title });
+        }
+      } catch (e) {}
+    }
+
+    /* ---------- checking what is due ---------- */
+    function check() {
+      var now = Date.now();
+      var changed = false;
+      reminders.forEach(function (r) {
+        if (r.done || r.due > now) return;
+        alerts.push({ id: r.id, title: r.title });
+        notify(r.title);
+        if (STEP[r.repeat]) {
+          while (r.due <= now) r.due += STEP[r.repeat];
+        } else {
+          r.done = true;
+        }
+        changed = true;
+      });
+      if (changed) { save(); renderList(); }
+      if (changed || alerts.length) renderAlerts();
+    }
+
+    function renderAlerts() {
+      var box = document.getElementById("alerts");
+      box.innerHTML = "";
+      alerts.forEach(function (a, i) {
+        var d = el("div", "alert");
+        d.appendChild(el("b", "", "⏰ Time to study: " + a.title));
+        var row = el("div", "row");
+        row.style.marginTop = "0";
+        row.appendChild(btn("Dismiss", "small", function () { alerts.splice(i, 1); renderAlerts(); }));
+        row.appendChild(btn("Snooze 10 min", "ghost small", function () {
+          reminders.push({ id: Date.now(), title: a.title, due: Date.now() + 600000, repeat: "none", done: false });
+          save();
+          alerts.splice(i, 1);
+          renderAlerts(); renderList();
+        }));
+        d.appendChild(row);
+        box.appendChild(d);
+      });
+    }
+
+    /* ---------- calendar export (.ics) ---------- */
+    function icsDate(ms) {
+      return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    }
+    function icsText(s) {
+      return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+    }
+    function downloadIcs(r) {
+      var lines = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//LEWISTUDY//EN", "BEGIN:VEVENT",
+        "UID:" + r.id + "@lewistudy",
+        "DTSTAMP:" + icsDate(Date.now()),
+        "DTSTART:" + icsDate(r.due),
+        "DTEND:" + icsDate(r.due + 30 * 60000),
+        "SUMMARY:" + icsText("Study: " + r.title)
+      ];
+      if (r.repeat === "daily") lines.push("RRULE:FREQ=DAILY");
+      if (r.repeat === "weekly") lines.push("RRULE:FREQ=WEEKLY");
+      lines.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Time to study", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR");
+      var blob = new Blob([lines.join("\r\n")], { type: "text/calendar" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "lewistudy-reminder.ics";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    /* ---------- list ---------- */
+    function renderList() {
+      var list = document.getElementById("list");
+      list.innerHTML = "";
+      if (!reminders.length) {
+        list.appendChild(el("p", "empty", "No reminders yet. Add your first one above."));
+        return;
+      }
+      var sorted = reminders.slice().sort(function (a, b) {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        return a.due - b.due;
+      });
+      sorted.forEach(function (r) {
+        var d = el("div", "item" + (r.done ? " done" : ""));
+        d.appendChild(el("h3", "", (r.done ? "✔ " : "") + r.title));
+        var rep = r.repeat === "daily" ? " • repeats daily" : r.repeat === "weekly" ? " • repeats weekly" : "";
+        d.appendChild(el("small", "", (r.done ? "Done • " : "Next: ") + fmt(r.due) + rep));
+        var row = el("div", "row");
+        row.style.marginTop = "0";
+        if (!r.done) row.appendChild(btn("Add to calendar", "small", function () { downloadIcs(r); }));
+        row.appendChild(btn("Delete", "danger small", function () {
+          reminders = reminders.filter(function (x) { return x.id !== r.id; });
+          save(); renderList();
+        }));
+        d.appendChild(row);
+        list.appendChild(d);
+      });
+    }
+
+    /* ---------- add form ---------- */
+    var whenEl = document.getElementById("when");
+    function defaultWhen() {
+      var d = new Date(Date.now() + 3600000);
+      d.setMinutes(0, 0, 0);
+      var p = function (n) { return (n < 10 ? "0" : "") + n; };
+      whenEl.value = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes());
+    }
+    document.getElementById("add").onclick = function () {
+      var title = document.getElementById("title").value.trim();
+      var due = new Date(whenEl.value).getTime();
+      if (!title) { alert("Please say what you need to revise."); return; }
+      if (isNaN(due)) { alert("Please choose a date and time."); return; }
+      reminders.push({ id: Date.now(), title: title, due: due, repeat: document.getElementById("repeat").value, done: false });
+      save();
+      document.getElementById("title").value = "";
+      document.getElementById("repeat").value = "none";
+      defaultWhen();
+      renderList();
+      check();
+    };
+
+    reminders = read();
+    defaultWhen();
+    updatePerm();
+    renderList();
+    check();
+    setInterval(check, 15000);
+  </script>
+</body>
+</html>
