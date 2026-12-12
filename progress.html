@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Progress | LEWISTUDY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      padding: 16px 14px 40px;
+      font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+      color: #fff;
+      background:
+        radial-gradient(circle at 0% 0%, #3a1a8a 0, transparent 35%),
+        radial-gradient(circle at 100% 100%, #1a3a9a 0, transparent 35%),
+        #050816;
+    }
+    .wrap { max-width: 700px; margin: 0 auto; }
+    .back {
+      display: inline-block; margin-bottom: 12px; padding: 8px 14px;
+      color: #fff; text-decoration: none; font-size: .9rem;
+      border: 1px solid rgba(140,100,255,.5); border-radius: 12px;
+      background: rgba(120,80,255,.15);
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 4px; }
+    h2 { font-size: 1.1rem; margin-bottom: 10px; }
+    .sub { opacity: .8; font-style: italic; margin-bottom: 16px; font-size: .9rem; }
+    .panel {
+      padding: 16px; margin-bottom: 18px; border-radius: 20px;
+      border: 2px solid #7a68ff; box-shadow: 0 0 16px #7a68ff55;
+      background: linear-gradient(145deg, #4a35d844, #1d147088);
+    }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 18px; }
+    .stat {
+      padding: 14px; text-align: center; border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.25); background: rgba(122,104,255,.18);
+    }
+    .stat b { display: block; font-size: 1.7rem; }
+    .stat span { font-size: .8rem; opacity: .85; }
+    svg { width: 100%; height: auto; display: block; }
+    .legend { display: flex; gap: 14px; justify-content: center; margin-top: 8px; font-size: .8rem; opacity: .9; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+    .mod { margin-bottom: 12px; }
+    .mod .top { display: flex; justify-content: space-between; font-size: .9rem; margin-bottom: 4px; gap: 8px; }
+    .mod .top span:first-child { overflow-wrap: anywhere; }
+    .track { height: 10px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; }
+    .fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #7a68ff, #1de0c0); }
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; font-size: .88rem;
+      border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06);
+    }
+    .item small { display: block; opacity: .75; }
+    .pct { font-weight: 700; white-space: nowrap; }
+    .counts { display: flex; gap: 8px; text-align: center; }
+    .counts div { flex: 1; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.07); font-size: .8rem; }
+    .counts b { display: block; font-size: 1.3rem; }
+    .empty { text-align: center; opacity: .75; padding: 14px; font-style: italic; }
+    button {
+      padding: 10px 16px; font: inherit; font-weight: 600; color: #fff; cursor: pointer;
+      border-radius: 12px; border: 1px solid #ff5a5a; background: transparent;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">← Home</a>
+    <h1>📈 Progress</h1>
+    <p class="sub">Track your performance from your quizzes and CAT assessments.</p>
+    <div id="content"></div>
+  </div>
+
+  <script>
+    function read(key) {
+      try { return JSON.parse(localStorage.getItem(key)) || []; }
+      catch (e) { return []; }
+    }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    function pctOf(r) { return r.total ? Math.round(r.score / r.total * 100) : 0; }
+    function panel(title) {
+      var p = el("div", "panel");
+      p.appendChild(el("h2", "", title));
+      return p;
+    }
+    function fmtTime(sec) {
+      var m = Math.floor(sec / 60), s = sec % 60;
+      return m + "m " + (s < 10 ? "0" : "") + s + "s";
+    }
+
+    var root = document.getElementById("content");
+
+    function chart(list) {
+      var W = 320, H = 170, L = 28, R = 10, T = 12, B = 14;
+      var n = list.length;
+      var x = function (i) { return n === 1 ? (L + (W - R)) / 2 : L + i * (W - L - R) / (n - 1); };
+      var y = function (p) { return T + (100 - p) * (H - T - B) / 100; };
+      var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Score percentage over time">';
+      [0, 50, 100].forEach(function (g) {
+        s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(g) + '" y2="' + y(g) + '" stroke="rgba(255,255,255,.2)"/>';
+        s += '<text x="' + (L - 4) + '" y="' + (y(g) + 4) + '" fill="#fff" fill-opacity=".7" font-size="10" text-anchor="end">' + g + '</text>';
+      });
+      if (n > 1) {
+        var pts = list.map(function (r, i) { return x(i) + "," + y(pctOf(r)); }).join(" ");
+        s += '<polyline points="' + pts + '" fill="none" stroke="#7a68ff" stroke-width="2"/>';
+      }
+      list.forEach(function (r, i) {
+        var color = r.type === "cat" ? "#ffa21f" : "#1de0c0";
+        s += '<circle cx="' + x(i) + '" cy="' + y(pctOf(r)) + '" r="5" fill="' + color + '"/>';
+      });
+      return s + "</svg>";
+    }
+
+    function render() {
+      root.innerHTML = "";
+      var results = read("lewistudy_results").filter(function (r) { return r && r.total; });
+
+      if (!results.length) {
+        var p = panel("No results yet");
+        p.appendChild(el("p", "empty", "Finish a quiz or a CAT and your scores will show up here."));
+        root.appendChild(p);
+      } else {
+        var pcts = results.map(pctOf);
+        var avg = Math.round(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length);
+        var stats = el("div", "stats");
+        [[results.length, "Attempts"], [avg + "%", "Average"], [Math.max.apply(null, pcts) + "%", "Best"], [pcts[pcts.length - 1] + "%", "Latest"]]
+          .forEach(function (s) {
+            var d = el("div", "stat");
+            d.appendChild(el("b", "", String(s[0])));
+            d.appendChild(el("span", "", s[1]));
+            stats.appendChild(d);
+          });
+        root.appendChild(stats);
+
+        var cp = panel("Score over time");
+        var holder = el("div");
+        holder.innerHTML = chart(results.slice(-15));
+        cp.appendChild(holder);
+        var lg = el("div", "legend");
+        lg.innerHTML = '<span><i class="dot" style="background:#1de0c0"></i>Quiz</span><span><i class="dot" style="background:#ffa21f"></i>CAT</span>';
+        cp.appendChild(lg);
+        root.appendChild(cp);
+
+        var mp = panel("By module");
+        var groups = {};
+        results.forEach(function (r) {
+          var k = r.module || "All modules";
+          (groups[k] = groups[k] || []).push(pctOf(r));
+        });
+        Object.keys(groups).forEach(function (k) {
+          var arr = groups[k];
+          var a = Math.round(arr.reduce(function (x, y) { return x + y; }, 0) / arr.length);
+          var m = el("div", "mod");
+          var top = el("div", "top");
+          top.appendChild(el("span", "", k));
+          top.appendChild(el("span", "", a + "% • " + arr.length + (arr.length === 1 ? " attempt" : " attempts")));
+          var track = el("div", "track");
+          var fill = el("div", "fill");
+          fill.style.width = a + "%";
+          track.appendChild(fill);
+          m.appendChild(top);
+          m.appendChild(track);
+          mp.appendChild(m);
+        });
+        root.appendChild(mp);
+
+        var rp = panel("Recent attempts");
+        results.slice(-10).reverse().forEach(function (r) {
+          var it = el("div", "item");
+          var left = el("div");
+          left.appendChild(el("span", "", (r.type === "cat" ? "⏱️ CAT" : "📝 Quiz") + " • " + (r.module || "All modules")));
+          var d = new Date(r.date);
+          var when = isNaN(d) ? "" : d.toLocaleDateString();
+          left.appendChild(el("small", "", when + (r.seconds ? " • " + fmtTime(r.seconds) : "")));
+          it.appendChild(left);
+          it.appendChild(el("span", "pct", r.score + "/" + r.total + " (" + pctOf(r) + "%)"));
+          rp.appendChild(it);
+        });
+        root.appendChild(rp);
+      }
+
+      var lp = panel("Your study library");
+      var counts = el("div", "counts");
+      [["lewistudy_notes", "Notes"], ["lewistudy_cards", "Flash cards"], ["lewistudy_questions", "Questions"]].forEach(function (c) {
+        var d = el("div");
+        d.appendChild(el("b", "", String(read(c[0]).length)));
+        d.appendChild(document.createTextNode(c[1]));
+        counts.appendChild(d);
+      });
+      lp.appendChild(counts);
+      root.appendChild(lp);
+
+      if (results.length) {
+        var clear = el("button", "", "Clear score history");
+        clear.onclick = function () {
+          if (confirm("Delete all your quiz and CAT results? This cannot be undone.")) {
+            try { localStorage.removeItem("lewistudy_results"); } catch (e) {}
+            render();
+          }
+        };
+        root.appendChild(clear);
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>
